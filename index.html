@@ -1,0 +1,339 @@
+<!-- ... existing code ... -->
+            <!-- Step 1: Enter Your Display Name -->
+            <div class="rounded-xl bg-black/30 border border-emerald-700/60 p-3">
+                <label class="text-xs font-semibold text-amber-300 uppercase tracking-wider">Your Display Name (Required)</label>
+                <input id="inputPlayerName" type="text" maxlength="20" placeholder="Enter your name (e.g., Juan or Maria)" class="mt-1.5 w-full rounded-lg bg-[#041a12] border border-emerald-600/60 px-3 py-2 text-sm text-white placeholder-emerald-500/60 focus:outline-none focus:border-amber-400">
+            </div>
+
+            <!-- Room Mode Selector (2 Players vs 3 Players) -->
+            <div class="rounded-xl bg-black/30 border border-emerald-700/60 p-3">
+                <label class="text-[11px] font-semibold text-emerald-300 uppercase tracking-wider block mb-2">Table Mode</label>
+                <div class="grid grid-cols-2 gap-2">
+                    <button id="btnMode2P" type="button" class="mode-btn py-2 px-2.5 rounded-lg border text-xs font-bold transition flex flex-col items-center gap-0.5 bg-amber-400/20 border-amber-400 text-amber-200">
+                        <span>2 Players (No Bot)</span>
+                        <span class="text-[10px] font-normal opacity-80">13/12 deal • 27 stock</span>
+                    </button>
+                    <button id="btnMode3P" type="button" class="mode-btn py-2 px-2.5 rounded-lg border text-xs font-bold transition flex flex-col items-center gap-0.5 bg-[#041a12] border-emerald-700/70 text-emerald-200/80 hover:border-emerald-500">
+                        <span>3 Players</span>
+                        <span class="text-[10px] font-normal opacity-80">13/12/12 deal • 15 stock</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Step 2: Create or Join Room -->
+<!-- ... existing code ... -->
+                <div>
+                    <div class="text-[11px] font-semibold uppercase tracking-wider text-emerald-300 mb-1.5">Connected Players (<span id="lobbySeatCountLabel">2-Seat Table</span>)</div>
+                    <div id="lobbySeatsList" class="space-y-1.5"></div>
+                </div>
+
+                <!-- Host Mode Toggle Inside Waiting Room -->
+                <div id="lobbyModeToggleWrap" class="flex items-center justify-between gap-2 rounded-lg bg-[#041a12] border border-emerald-800/70 px-3 py-2">
+                    <span class="text-[11px] text-emerald-200 font-medium">Active Mode:</span>
+                    <div class="flex gap-1.5">
+                        <button id="btnLobby2P" type="button" class="px-2.5 py-1 rounded text-[11px] font-bold transition bg-amber-400 text-[#041d14]">2P (No Bot)</button>
+                        <button id="btnLobby3P" type="button" class="px-2.5 py-1 rounded text-[11px] font-bold transition bg-emerald-950 text-emerald-300 border border-emerald-700/60">3P (+AI/Human)</button>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-2 pt-1">
+                    <button id="btnStartOnlineGame" class="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-[#041d14] font-extrabold text-sm shadow-lg transition">
+                        <i class="fa-solid fa-play mr-1"></i> Deal Cards & Start
+                    </button>
+                    <button id="btnLeaveRoom" class="px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs transition">
+                        Leave
+                    </button>
+                </div>
+                <p id="lobbyHintText" class="text-[11px] text-center text-emerald-200/80">
+                    Share the invite link! In 2-Player mode, no AI bot is added. Switch to 3-Player mode anytime to add a 3rd human or AI Bot.
+                </p>
+            </div>
+<!-- ... existing code ... -->
+        let state = {
+            started: false,
+            maxPlayers: 2, // 2 = 2-Player (No Bot), 3 = 3-Player (3 Humans or + AI Bot)
+            stock: [],
+            discard: [],
+            dealer: 0,
+            turn: 0,
+            phase: 'lobby', // 'lobby' | 'draw' | 'play' | 'over'
+            firstTurnOfRound: true,
+            selectedCardIds: new Set(),
+            sapawMode: false,
+            lastResult: null,
+            players: [
+                { id: 0, uid: '', name: 'Player 1', isAI: false, terminated: false, hand: [], melds: [], opened: false, lastActive: Date.now() },
+                { id: 1, uid: '', name: 'Waiting...', isAI: false, terminated: false, hand: [], melds: [], opened: false, lastActive: Date.now() },
+                { id: 2, uid: '', name: 'Ate Nena (AI)', isAI: true, terminated: false, hand: [], melds: [], opened: false, lastActive: Date.now() }
+            ],
+            history: []
+        };
+<!-- ... existing code ... -->
+        function serializeRoomState() {
+            return {
+                roomCode: roomCode,
+                hostUid: currentUser?.uid || 'local',
+                maxPlayers: state.maxPlayers,
+                started: state.started,
+                phase: state.phase,
+                dealer: state.dealer,
+                turn: state.turn,
+                firstTurnOfRound: state.firstTurnOfRound,
+                stock: JSON.stringify(state.stock),
+                discard: JSON.stringify(state.discard),
+                players: JSON.stringify(state.players),
+                lastResult: state.lastResult ? JSON.stringify(state.lastResult) : null,
+                updatedAt: Date.now()
+            };
+        }
+
+        function applyRemoteRoomData(data) {
+            if (!data) return;
+            state.maxPlayers = data.maxPlayers === 3 ? 3 : 2;
+            state.started = !!data.started;
+            state.phase = data.phase || 'lobby';
+            state.dealer = (data.dealer ?? 0) % state.maxPlayers;
+            state.turn = (data.turn ?? 0) % state.maxPlayers;
+            state.firstTurnOfRound = !!data.firstTurnOfRound;
+            state.stock = data.stock ? JSON.parse(data.stock) : [];
+            state.discard = data.discard ? JSON.parse(data.discard) : [];
+            state.players = data.players ? JSON.parse(data.players) : state.players;
+            state.lastResult = data.lastResult ? JSON.parse(data.lastResult) : null;
+
+            updateModeSelectorUI();
+            renderLobbySeats();
+
+            // Check if I was terminated
+            const me = state.players[mySeat];
+            if (me && me.terminated && state.started) {
+                document.getElementById('terminatedMsg').textContent =
+                    `"${me.name}" was terminated due to inactivity (more than 15 minutes).`;
+                document.getElementById('terminatedModal').classList.remove('hidden');
+            }
+
+            // Transition into active table if game started
+            if (state.started && state.phase !== 'lobby') {
+                document.getElementById('lobbyModal').classList.add('hidden');
+                document.getElementById('btnCloseLobby').classList.remove('hidden');
+                document.getElementById('headerTimerBadge').classList.remove('hidden');
+                document.getElementById('headerTimerBadge').classList.add('flex');
+                document.getElementById('btnTestTimeoutHeader').classList.remove('hidden');
+                document.getElementById('btnTestTimeoutHeader').classList.add('flex');
+            }
+
+            // Show round result modal if round ended
+            if (state.phase === 'over' && state.lastResult) {
+                showResultModal(state.lastResult);
+            } else {
+                document.getElementById('resultModal').classList.add('hidden');
+            }
+
+            renderAll();
+
+            // If it's an AI Bot's turn in 3-player mode, Seat 0 (the room host) executes it
+            if (state.started && state.phase !== 'over' && state.maxPlayers === 3 && state.players[state.turn]?.isAI && mySeat === 0) {
+                clearTimeout(aiTimerHandle);
+                aiTimerHandle = setTimeout(() => runAITurn(state.turn), 1100);
+            }
+        }
+<!-- ... existing code ... -->
+        function updateModeSelectorUI() {
+            const is2P = state.maxPlayers === 2;
+            const b2 = document.getElementById('btnMode2P');
+            const b3 = document.getElementById('btnMode3P');
+            const lb2 = document.getElementById('btnLobby2P');
+            const lb3 = document.getElementById('btnLobby3P');
+            const label = document.getElementById('lobbySeatCountLabel');
+            const hint = document.getElementById('lobbyHintText');
+
+            if (b2 && b3) {
+                b2.className = `mode-btn py-2 px-2.5 rounded-lg border text-xs font-bold transition flex flex-col items-center gap-0.5 ${is2P ? 'bg-amber-400/20 border-amber-400 text-amber-200' : 'bg-[#041a12] border-emerald-700/70 text-emerald-200/80 hover:border-emerald-500'}`;
+                b3.className = `mode-btn py-2 px-2.5 rounded-lg border text-xs font-bold transition flex flex-col items-center gap-0.5 ${!is2P ? 'bg-amber-400/20 border-amber-400 text-amber-200' : 'bg-[#041a12] border-emerald-700/70 text-emerald-200/80 hover:border-emerald-500'}`;
+            }
+            if (lb2 && lb3) {
+                lb2.className = `px-2.5 py-1 rounded text-[11px] font-bold transition ${is2P ? 'bg-amber-400 text-[#041d14]' : 'bg-emerald-950 text-emerald-300 border border-emerald-700/60'}`;
+                lb3.className = `px-2.5 py-1 rounded text-[11px] font-bold transition ${!is2P ? 'bg-amber-400 text-[#041d14]' : 'bg-emerald-950 text-emerald-300 border border-emerald-700/60'}`;
+            }
+            if (label) label.textContent = is2P ? '2-Seat Table (No Bot)' : '3-Seat Table';
+            if (hint) {
+                hint.textContent = is2P
+                    ? '2-Player Mode: Only you and your opponent play (13/12 deal, 27 stock). No AI bot is added.'
+                    : '3-Player Mode: 13/12/12 deal, 15 stock. Seat 3 is automatically filled by an AI Bot if only 2 humans join.';
+            }
+        }
+
+        function setRoomMode(mode) {
+            state.maxPlayers = mode === 3 ? 3 : 2;
+            updateModeSelectorUI();
+            renderLobbySeats();
+            if (roomCode && mySeat === 0) {
+                pushRoomState();
+            }
+        }
+
+        function renderLobbySeats() {
+            const wrap = document.getElementById('lobbySeatsList');
+            if (!wrap) return;
+            const activePlayers = state.players.slice(0, state.maxPlayers);
+            wrap.innerHTML = activePlayers.map((p, idx) => {
+                const isMe = idx === mySeat;
+                const badge = p.terminated
+                    ? '<span class="text-[10px] px-2 py-0.5 rounded-full bg-rose-900 text-rose-200">Terminated</span>'
+                    : p.isAI
+                        ? '<span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">AI Bot</span>'
+                        : p.uid
+                            ? '<span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-900 text-emerald-200">Human • Live</span>'
+                            : '<span class="text-[10px] px-2 py-0.5 rounded-full bg-amber-900/70 text-amber-200">Open Seat</span>';
+                return `
+                    <div class="rounded-lg bg-[#041a12] border ${isMe ? 'border-amber-400/70' : 'border-emerald-800/70'} px-3 py-2 flex items-center justify-between gap-2">
+                        <span class="text-sm font-semibold text-white truncate">Seat ${idx + 1}: ${p.name} ${isMe ? '(You)' : ''}</span>
+                        ${badge}
+                    </div>
+                `;
+            }).join('');
+        }
+<!-- ... existing code ... -->
+        // Live 15-minute inactivity countdown checker
+        setInterval(() => {
+            if (!state.started) return;
+            const now = Date.now();
+            const me = state.players[mySeat];
+            if (!me) return;
+            const myRemaining = INACTIVITY_LIMIT_MS - (now - me.lastActive);
+            document.getElementById('inactivityCountdown').textContent = formatCountdown(myRemaining);
+
+            // Relative seat timers for opponents
+            const rightSeat = (mySeat + 1) % state.maxPlayers;
+            const p1TimerEl = document.getElementById('p1Timer');
+            if (p1TimerEl && state.players[rightSeat]) {
+                p1TimerEl.textContent = formatCountdown(INACTIVITY_LIMIT_MS - (now - state.players[rightSeat].lastActive));
+            }
+            if (state.maxPlayers === 3) {
+                const leftSeat = (mySeat + 2) % 3;
+                const p2TimerEl = document.getElementById('p2Timer');
+                if (p2TimerEl && state.players[leftSeat]) {
+                    p2TimerEl.textContent = formatCountdown(INACTIVITY_LIMIT_MS - (now - state.players[leftSeat].lastActive));
+                }
+            }
+
+            if (myRemaining <= 0 && !me.terminated) {
+                terminatePlayer(mySeat, 'Inactive for more than 15 minutes.');
+            }
+        }, 1000);
+<!-- ... existing code ... -->
+        // ============================================================
+        // GAME FLOW & ROUND MANAGEMENT (2-PLAYER & 3-PLAYER)
+        // ============================================================
+        async function startRound() {
+            const count = state.maxPlayers; // 2 or 3
+            const deck = createDeck();
+            state.stock = deck;
+            state.discard = [];
+            state.selectedCardIds.clear();
+            state.sapawMode = false;
+            state.firstTurnOfRound = true;
+            state.dealer = state.dealer % count;
+            state.turn = state.dealer;
+            state.phase = 'play'; // Dealer starts with 13 cards
+            state.started = true;
+            state.lastResult = null;
+
+            state.players.forEach((p, idx) => {
+                p.hand = [];
+                p.melds = [];
+                p.opened = false;
+                p.terminated = false;
+                p.lastActive = Date.now();
+                if (idx < count) {
+                    const dealCount = idx === state.dealer ? 13 : 12;
+                    for (let i = 0; i < dealCount; i++) {
+                        p.hand.push(state.stock.pop());
+                    }
+                    sortHand(p.hand);
+                }
+            });
+
+            renderAll();
+            await pushRoomState();
+            const dealerName = state.players[state.dealer].name;
+            const modeLabel = count === 2 ? '2-Player' : '3-Player';
+            showToast(`${modeLabel} round! ${dealerName} is Dealer (13 cards, ${state.stock.length} stock).`, 'info');
+
+            if (count === 3 && state.players[state.turn].isAI && mySeat === 0) {
+                clearTimeout(aiTimerHandle);
+                aiTimerHandle = setTimeout(() => runAITurn(state.turn), 900);
+            }
+        }
+
+        async function advanceTurn() {
+            const count = state.maxPlayers;
+            const curr = state.players[state.turn];
+            if (curr.hand.length === 0) {
+                await finishRound(state.turn, 'TONG-ITS! Emptied Hand');
+                return;
+            }
+            if (state.stock.length === 0) {
+                await resolveShowdown('Stock Pile Empty (Tally)');
+                return;
+            }
+
+            // 2-Player alternates 0 <-> 1; 3-Player moves counterclockwise 0 -> 1 -> 2 -> 0
+            state.turn = (state.turn + 1) % count;
+            state.phase = 'draw';
+            state.firstTurnOfRound = false;
+            state.selectedCardIds.clear();
+            state.sapawMode = false;
+            renderAll();
+            await pushRoomState();
+
+            if (count === 3 && state.players[state.turn].isAI && mySeat === 0) {
+                clearTimeout(aiTimerHandle);
+                aiTimerHandle = setTimeout(() => runAITurn(state.turn), 950);
+            }
+        }
+
+        async function resolveShowdown(reason, callerIdx = null) {
+            state.phase = 'over';
+            const activePlayers = state.players.slice(0, state.maxPlayers);
+            const scores = activePlayers.map((p, idx) => ({
+                idx,
+                name: p.name,
+                pts: calcDeadwood(p.hand),
+                opened: p.opened
+            }));
+
+            let eligible = scores.filter(s => s.opened);
+            if (eligible.length === 0) {
+                eligible = [...scores];
+            }
+            eligible.sort((a, b) => a.pts - b.pts);
+            const winner = eligible[0];
+            await finishRound(winner.idx, reason);
+        }
+<!-- ... existing code ... -->
+        async function finishRound(winnerIdx, reason) {
+            state.phase = 'over';
+            const winner = state.players[winnerIdx];
+            state.dealer = winnerIdx;
+
+            const scores = state.players.slice(0, state.maxPlayers).map(p => ({
+                name: p.name,
+                pts: calcDeadwood(p.hand),
+                burned: !p.opened
+            }));
+
+            state.lastResult = { winnerName: winner.name, reason, scores };
+            await recordWinner(winner.name, reason, scores);
+            renderAll();
+            showResultModal(state.lastResult);
+            await pushRoomState();
+            showToast(`${winner.name} wins! (${reason})`, 'win');
+        }
+<!-- ... existing code ... -->
+        // Bind mode selector buttons
+        document.getElementById('btnMode2P')?.addEventListener('click', () => setRoomMode(2));
+        document.getElementById('btnMode3P')?.addEventListener('click', () => setRoomMode(3));
+        document.getElementById('btnLobby2P')?.addEventListener('click', () => setRoomMode(2));
+        document.getElementById('btnLobby3P')?.addEventListener('click', () => setRoomMode(3));
+        updateModeSelectorUI();
+<!-- ... existing code ... -->
