@@ -1,0 +1,885 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Tong its! leeg tama</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    * { -webkit-tap-highlight-color: transparent; box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: radial-gradient(circle at 50% 35%, #0f6b47 0%, #09452d 65%, #05281a 100%);
+      color: #f8fafc;
+      min-height: 100dvh;
+      overflow-x: hidden;
+    }
+    .felt-table {
+      background: radial-gradient(circle at center, rgba(16, 122, 81, 0.55) 0%, rgba(7, 56, 36, 0.85) 100%);
+      border: 6px solid #4a2e16;
+      box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.45), 0 12px 30px rgba(0, 0, 0, 0.5);
+    }
+    .playing-card {
+      width: 56px;
+      height: 82px;
+      border-radius: 8px;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      box-shadow: 0 3px 8px rgba(0, 0, 0, 0.35);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 4px 5px;
+      user-select: none;
+      cursor: pointer;
+      transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
+      flex-shrink: 0;
+    }
+    .playing-card.selected {
+      transform: translateY(-14px);
+      border: 2px solid #f59e0b;
+      box-shadow: 0 10px 18px rgba(245, 158, 11, 0.45);
+      z-index: 10;
+    }
+    .playing-card.mini {
+      width: 36px;
+      height: 52px;
+      padding: 2px 3px;
+      font-size: 10px;
+      border-radius: 5px;
+      cursor: default;
+    }
+    .playing-card.back {
+      background: repeating-linear-gradient(
+        45deg,
+        #1e3a8a,
+        #1e3a8a 6px,
+        #1d4ed8 6px,
+        #1d4ed8 12px
+      );
+      border: 2px solid #e2e8f0;
+      color: transparent;
+    }
+    @media (min-width: 640px) {
+      .playing-card { width: 66px; height: 96px; padding: 6px; }
+    }
+    .hand-scroll {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding: 18px 8px 10px;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+    }
+    .hand-scroll::-webkit-scrollbar { display: none; }
+    .modal-backdrop {
+      background: rgba(2, 12, 8, 0.82);
+      backdrop-filter: blur(4px);
+    }
+  </style>
+</head>
+<body class="flex flex-col min-h-dvh">
+
+  <!-- Header -->
+  <header class="flex items-center justify-between px-3 py-2 bg-[#042116]/90 border-b border-emerald-800/70 sticky top-0 z-30">
+    <div class="flex items-center gap-2">
+      <div class="w-8 h-8 rounded-full bg-amber-500 text-[#05281a] font-black flex items-center justify-center text-sm shadow">T!</div>
+      <div>
+        <h1 class="text-sm sm:text-base font-extrabold leading-tight text-amber-300">Tong its! leeg tama</h1>
+        <p class="text-[10px] text-emerald-300/90" id="headerSub">No accounts • 2P &amp; 3P</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-1.5">
+      <span id="headerTimerBadge" class="hidden items-center gap-1 px-2 py-1 rounded-full bg-emerald-950 border border-emerald-700 text-[11px] font-mono text-emerald-200">
+        ⏱ <span id="timerText">15:00</span>
+      </span>
+      <button id="btnTestTimeoutHeader" onclick="simulateTimeout()" class="hidden px-2 py-1 rounded-lg bg-rose-900/70 hover:bg-rose-800 border border-rose-500/50 text-[10px] font-semibold text-rose-100">
+        Test 15m
+      </button>
+      <button onclick="openModal('rulesModal')" class="px-2.5 py-1 rounded-lg bg-emerald-900/80 hover:bg-emerald-800 border border-emerald-600/50 text-[11px] font-semibold">Rules</button>
+      <button onclick="openModal('historyModal')" class="px-2.5 py-1 rounded-lg bg-emerald-900/80 hover:bg-emerald-800 border border-emerald-600/50 text-[11px] font-semibold">Winners</button>
+      <button id="btnOpenLobby" onclick="openModal('lobbyModal')" class="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-[#05281a] text-[11px] font-bold">Lobby</button>
+    </div>
+  </header>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed top-14 left-1/2 -translate-x-1/2 z-50 hidden px-4 py-2 rounded-full bg-slate-900/95 border border-amber-400/70 text-amber-200 text-xs font-semibold shadow-xl max-w-[92vw] text-center"></div>
+
+  <!-- Main Table -->
+  <main class="flex-1 flex flex-col justify-between p-2 sm:p-4 max-w-5xl w-full mx-auto gap-2">
+
+    <!-- Opponents Row -->
+    <div id="opponentsRow" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
+
+    <!-- Center Felt Table -->
+    <section class="felt-table rounded-2xl p-3 sm:p-4 flex flex-col items-center justify-center gap-3 min-h-[165px]">
+      <div class="flex items-center justify-center gap-6 sm:gap-10">
+        <!-- Stock Pile -->
+        <div class="flex flex-col items-center gap-1">
+          <button id="stockBtn" onclick="drawFromStock()" class="playing-card back relative items-center justify-center">
+            <span class="absolute inset-0 flex items-center justify-center text-white font-black text-xs bg-blue-950/50 rounded-md" id="stockCountBadge">0</span>
+          </button>
+          <span class="text-[11px] font-semibold text-emerald-200">Stock (<span id="stockCount">0</span>)</span>
+        </div>
+
+        <!-- Turn / Status -->
+        <div class="text-center max-w-[160px] sm:max-w-[220px]">
+          <div id="turnBanner" class="text-xs sm:text-sm font-extrabold text-amber-300">Waiting in Lobby</div>
+          <div id="phaseHint" class="text-[11px] text-emerald-100/90 mt-0.5">Open Lobby to start</div>
+          <div id="roomBadge" class="mt-1.5 inline-block px-2 py-0.5 rounded bg-black/35 text-[10px] font-mono text-emerald-300"></div>
+        </div>
+
+        <!-- Discard Pile -->
+        <div class="flex flex-col items-center gap-1">
+          <div id="discardSlot" onclick="drawFromDiscard()" class="w-[56px] h-[82px] sm:w-[66px] sm:h-[96px] rounded-lg border-2 border-dashed border-emerald-400/50 flex items-center justify-center text-[10px] text-emerald-300/70 cursor-pointer">
+            Empty
+          </div>
+          <span class="text-[11px] font-semibold text-emerald-200">Discard</span>
+        </div>
+      </div>
+
+      <!-- My Exposed Melds -->
+      <div class="w-full pt-2 border-t border-emerald-500/25">
+        <div class="text-[10px] uppercase tracking-wider text-emerald-300/80 mb-1">Your Exposed Melds (Bahay)</div>
+        <div id="myMeldsArea" class="flex flex-wrap gap-2 min-h-[28px]">
+          <span class="text-[11px] text-emerald-300/50 italic">No exposed melds yet (Burned / Dulok if you don't open)</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Player Area -->
+    <section class="bg-[#042116]/90 border border-emerald-700/60 rounded-2xl p-2.5 sm:p-3 shadow-xl">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
+        <div class="flex items-center gap-2">
+          <span id="myNameLabel" class="text-sm font-bold text-amber-300">Player 1</span>
+          <span id="myPointsBadge" class="px-2 py-0.5 rounded-full bg-emerald-950 border border-emerald-700 text-[10px] font-semibold text-emerald-200">0 pts</span>
+          <span id="myBurnedBadge" class="px-2 py-0.5 rounded-full bg-rose-950/90 border border-rose-600/60 text-[10px] font-semibold text-rose-200">Dulok</span>
+        </div>
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <button id="btnSort" onclick="sortMyHand()" class="px-2 py-1 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-[11px] font-semibold">Sort</button>
+          <button id="btnMeld" onclick="meldSelected()" class="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-[#05281a] text-[11px] font-extrabold">Meld</button>
+          <button id="btnSapaw" onclick="toggleSapawMode()" class="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-bold">Sapaw</button>
+          <button id="btnDiscard" onclick="discardSelected()" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold">Discard</button>
+          <button id="btnLaban" onclick="callLaban()" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-extrabold">Laban!</button>
+        </div>
+      </div>
+      <div id="myHandArea" class="hand-scroll"></div>
+    </section>
+  </main>
+
+  <!-- Lobby Modal -->
+  <div id="lobbyModal" class="fixed inset-0 z-40 modal-backdrop flex items-center justify-center p-3">
+    <div class="bg-[#062e1e] border border-emerald-600/70 rounded-2xl max-w-md w-full p-4 sm:p-5 shadow-2xl max-h-[92dvh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-3">
+        <div>
+          <h2 class="text-lg font-extrabold text-amber-300">Tong its! leeg tama</h2>
+          <p class="text-[11px] text-emerald-200">No account needed • Enter your name &amp; play</p>
+        </div>
+        <button id="btnCloseLobby" onclick="closeModal('lobbyModal')" class="hidden text-emerald-300 hover:text-white text-xl font-bold px-2">&times;</button>
+      </div>
+
+      <label class="block text-xs font-semibold text-emerald-200 mb-1">Your Display Name (Required)</label>
+      <input id="inputName" type="text" maxlength="20" placeholder="Enter your name (e.g., Juan)" class="w-full px-3 py-2 rounded-lg bg-[#041a12] border border-emerald-600 text-white text-sm focus:outline-none focus:border-amber-400 mb-3" />
+
+      <div class="mb-3">
+        <div class="text-xs font-semibold text-emerald-200 mb-1.5">Table Mode</div>
+        <div class="grid grid-cols-2 gap-2">
+          <button id="btnMode2P" onclick="setMode(2)" class="py-2 px-2.5 rounded-lg border text-xs font-bold transition flex flex-col items-center gap-0.5 bg-amber-400/20 border-amber-400 text-amber-200">
+            <span>2 Players (No Bot)</span>
+            <span class="text-[10px] font-normal opacity-80">13/12 deal • 27 stock</span>
+          </button>
+          <button id="btnMode3P" onclick="setMode(3)" class="py-2 px-2.5 rounded-lg border text-xs font-bold transition flex flex-col items-center gap-0.5 bg-[#041a12] border-emerald-700/70 text-emerald-200">
+            <span>3 Players</span>
+            <span class="text-[10px] font-normal opacity-80">13/12/12 deal • 15 stock</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="bg-[#041a12] border border-emerald-800 rounded-xl p-3 mb-3">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-bold text-emerald-200">Room Code</span>
+          <span id="lobbyRoomCode" class="font-mono text-xs text-amber-300 font-bold">LOCAL</span>
+        </div>
+        <div class="flex gap-2">
+          <button onclick="copyInviteLink()" class="flex-1 py-1.5 rounded-lg bg-emerald-800 hover:bg-emerald-700 text-[11px] font-semibold">Copy Invite Link</button>
+          <button onclick="newRoomCode()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-semibold">New Code</button>
+        </div>
+        <p class="text-[10px] text-emerald-300/75 mt-2 leading-relaxed">
+          Players idle for more than <strong>15 minutes</strong> are automatically terminated from the table.
+        </p>
+      </div>
+
+      <div class="mb-3">
+        <div class="text-xs font-semibold text-emerald-200 mb-1" id="lobbySeatCountLabel">Seats (2-Player Table)</div>
+        <div id="lobbySeats" class="space-y-1.5"></div>
+      </div>
+
+      <button onclick="startNewRoundFromLobby()" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-[#05281a] font-extrabold text-sm shadow-lg">
+        Deal Cards &amp; Start
+      </button>
+    </div>
+  </div>
+
+  <!-- Rules Modal -->
+  <div id="rulesModal" class="fixed inset-0 z-40 modal-backdrop hidden items-center justify-center p-3">
+    <div class="bg-[#062e1e] border border-emerald-600/70 rounded-2xl max-w-lg w-full p-4 sm:p-5 shadow-2xl max-h-[90dvh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-base font-extrabold text-amber-300">How to Play — Tong its! leeg tama</h2>
+        <button onclick="closeModal('rulesModal')" class="text-emerald-300 hover:text-white text-xl font-bold px-2">&times;</button>
+      </div>
+      <div class="space-y-2.5 text-xs text-emerald-100 leading-relaxed">
+        <p><strong>Goal:</strong> Empty your hand first (<strong>Tong-its!</strong>) or end the round with the lowest deadwood point total.</p>
+        <p><strong>Setup:</strong> Dealer gets <strong>13 cards</strong>, other player(s) get <strong>12 cards</strong>. Play moves counterclockwise (or alternates in 2-player mode).</p>
+        <p><strong>Card Values:</strong> Ace = <strong>1 pt</strong> (always low), 2–10 = face value, J/Q/K = <strong>10 pts</strong> each.</p>
+        <p><strong>Valid Melds (Bahay):</strong><br>• <strong>Set:</strong> 3 or 4 cards of the same rank (e.g., 7♣ 7♦ 7♠).<br>• <strong>Run:</strong> 3+ consecutive cards of the same suit (e.g., 5♥ 6♥ 7♥).</p>
+        <p><strong>Turn Flow:</strong><br>1. <strong>Draw</strong> from Stock or take the top Discard (if immediately used to meld). Dealer's very first turn skips drawing.<br>2. <strong>Meld &amp; Sapaw (optional):</strong> Expose valid sets/runs, or tap <strong>Sapaw</strong> to lay off matching cards onto any open meld.<br>3. <strong>Discard</strong> 1 card to end your turn.</p>
+        <p><strong>Winning &amp; Burned (Dulok):</strong> If you never expose a meld, you are <strong>burned</strong> and cannot win a <strong>Laban!</strong> draw or stock-out tally.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- History Modal -->
+  <div id="historyModal" class="fixed inset-0 z-40 modal-backdrop hidden items-center justify-center p-3">
+    <div class="bg-[#062e1e] border border-emerald-600/70 rounded-2xl max-w-md w-full p-4 shadow-2xl max-h-[85dvh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-base font-extrabold text-amber-300">Winner History</h2>
+        <button onclick="closeModal('historyModal')" class="text-emerald-300 hover:text-white text-xl font-bold px-2">&times;</button>
+      </div>
+      <div id="historyList" class="space-y-2 text-xs"></div>
+      <button onclick="clearHistory()" class="mt-3 w-full py-1.5 rounded-lg bg-rose-900/60 hover:bg-rose-800 border border-rose-600/40 text-[11px] font-semibold text-rose-100">Clear History</button>
+    </div>
+  </div>
+
+  <!-- Result Modal -->
+  <div id="resultModal" class="fixed inset-0 z-40 modal-backdrop hidden items-center justify-center p-3">
+    <div class="bg-[#062e1e] border border-amber-400/80 rounded-2xl max-w-md w-full p-5 shadow-2xl text-center">
+      <div class="text-3xl mb-1">🏆</div>
+      <h2 id="resultTitle" class="text-xl font-extrabold text-amber-300">Round Over</h2>
+      <p id="resultSub" class="text-xs text-emerald-200 mt-1 mb-3"></p>
+      <div id="resultScores" class="space-y-1.5 text-xs mb-4 text-left"></div>
+      <div class="flex gap-2">
+        <button onclick="closeModal('resultModal'); startNewRoundFromLobby();" class="flex-1 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-[#05281a] font-extrabold text-xs">Play Next Round</button>
+        <button onclick="closeModal('resultModal')" class="px-4 py-2.5 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-xs font-semibold">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Terminated Modal -->
+  <div id="terminatedModal" class="fixed inset-0 z-50 modal-backdrop hidden items-center justify-center p-3">
+    <div class="bg-[#2b0b0e] border border-rose-500 rounded-2xl max-w-sm w-full p-5 text-center shadow-2xl">
+      <div class="text-3xl mb-2">⏱️</div>
+      <h2 class="text-lg font-extrabold text-rose-300">Player Terminated</h2>
+      <p id="terminatedMsg" class="text-xs text-rose-100 mt-1 mb-4">You were inactive for more than 15 minutes.</p>
+      <button onclick="rejoinAfterTermination()" class="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs">Re-enter Name in Lobby</button>
+    </div>
+  </div>
+
+  <script>
+    const SUITS = ['♠', '♥', '♦', '♣'];
+    const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
+    const RANK_VAL = { A: 1, '2': 2, '3': 3, '4': 4, '5': 5, '6': 6, '7': 7, '8': 8, '9': 9, '10': 10, J: 11, Q: 12, K: 13 };
+    const DEADWOOD_VAL = { A: 1, '2': 2, '3': 3, '4': 4, '5': 5, '6': 6, '7': 7, '8': 8, '9': 9, '10': 10, J: 10, Q: 10, K: 10 };
+    const INACTIVITY_LIMIT_MS = 15 * 60 * 1000;
+
+    let roomCode = new URLSearchParams(window.location.search).get('room') || generateCode();
+    let mySeat = 0;
+    let lastActivityMs = Date.now();
+    let aiTimer = null;
+
+    let state = {
+      started: false,
+      maxPlayers: 2,
+      stock: [],
+      discard: [],
+      dealer: 0,
+      turn: 0,
+      firstTurnOfRound: true,
+      phase: 'lobby',
+      selectedCardIds: new Set(),
+      sapawMode: false,
+      lastResult: null,
+      players: [
+        { id: 0, name: 'Player 1', isAI: false, terminated: false, hand: [], melds: [], opened: false },
+        { id: 1, name: 'Ate Nena (AI)', isAI: true, terminated: false, hand: [], melds: [], opened: false },
+        { id: 2, name: 'Kuya Ben (AI)', isAI: true, terminated: false, hand: [], melds: [], opened: false }
+      ],
+      history: loadHistory()
+    };
+
+    function generateCode() {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let out = '';
+      for (let i = 0; i < 6; i++) out += chars[Math.floor(Math.random() * chars.length)];
+      return out;
+    }
+
+    function loadHistory() {
+      try { return JSON.parse(localStorage.getItem('tongits_leegtama_winners') || '[]'); }
+      catch { return []; }
+    }
+
+    function saveHistory() {
+      try { localStorage.setItem('tongits_leegtama_winners', JSON.stringify(state.history.slice(0, 30))); } catch {}
+    }
+
+    function clearHistory() {
+      state.history = [];
+      saveHistory();
+      renderHistory();
+      showToast('Winner history cleared.');
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.remove('hidden');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => t.classList.add('hidden'), 2600);
+    }
+
+    function openModal(id) {
+      const el = document.getElementById(id);
+      el.classList.remove('hidden');
+      el.classList.add('flex');
+      if (id === 'historyModal') renderHistory();
+      if (id === 'lobbyModal') renderLobbySeats();
+    }
+
+    function closeModal(id) {
+      const el = document.getElementById(id);
+      el.classList.add('hidden');
+      el.classList.remove('flex');
+    }
+
+    function touchActivity() {
+      lastActivityMs = Date.now();
+    }
+
+    ['click', 'touchstart', 'keydown'].forEach(evt => {
+      document.addEventListener(evt, () => {
+        if (!state.players[0].terminated) touchActivity();
+      }, { passive: true });
+    });
+
+    function simulateTimeout() {
+      lastActivityMs = Date.now() - INACTIVITY_LIMIT_MS - 1000;
+      checkInactivity();
+    }
+
+    function checkInactivity() {
+      const elapsed = Date.now() - lastActivityMs;
+      const remain = Math.max(0, INACTIVITY_LIMIT_MS - elapsed);
+      const mins = Math.floor(remain / 60000);
+      const secs = Math.floor((remain % 60000) / 1000);
+      const txt = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+      const el = document.getElementById('timerText');
+      if (el) el.textContent = txt;
+
+      if (state.started && remain <= 0 && !state.players[mySeat].terminated) {
+        state.players[mySeat].terminated = true;
+        document.getElementById('terminatedMsg').textContent =
+          `"${state.players[mySeat].name}" was terminated due to inactivity (more than 15 minutes).`;
+        openModal('terminatedModal');
+      }
+    }
+
+    function rejoinAfterTermination() {
+      state.players[mySeat].terminated = false;
+      touchActivity();
+      closeModal('terminatedModal');
+      openModal('lobbyModal');
+    }
+
+    setInterval(checkInactivity, 1000);
+
+    function newRoomCode() {
+      roomCode = generateCode();
+      document.getElementById('lobbyRoomCode').textContent = roomCode;
+      document.getElementById('roomBadge').textContent = `Room: ${roomCode}`;
+      showToast(`New room code: ${roomCode}`);
+    }
+
+    function copyInviteLink() {
+      const url = `${window.location.origin}${window.location.pathname}?room=${roomCode}`;
+      const ta = document.createElement('textarea');
+      ta.value = url;
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); } catch {}
+      document.body.removeChild(ta);
+      showToast('Invite link copied!');
+    }
+
+    function setMode(n) {
+      state.maxPlayers = n === 3 ? 3 : 2;
+      const b2 = document.getElementById('btnMode2P');
+      const b3 = document.getElementById('btnMode3P');
+      if (state.maxPlayers === 2) {
+        b2.className = 'py-2 px-2.5 rounded-lg border text-xs font-bold transition flex flex-col items-center gap-0.5 bg-amber-400/20 border-amber-400 text-amber-200';
+        b3.className = 'py-2 px-2.5 rounded-lg border text-xs font-bold transition flex flex-col items-center gap-0.5 bg-[#041a12] border-emerald-700/70 text-emerald-200';
+        document.getElementById('lobbySeatCountLabel').textContent = 'Seats (2-Player Table)';
+      } else {
+        b3.className = 'py-2 px-2.5 rounded-lg border text-xs font-bold transition flex flex-col items-center gap-0.5 bg-amber-400/20 border-amber-400 text-amber-200';
+        b2.className = 'py-2 px-2.5 rounded-lg border text-xs font-bold transition flex flex-col items-center gap-0.5 bg-[#041a12] border-emerald-700/70 text-emerald-200';
+        document.getElementById('lobbySeatCountLabel').textContent = 'Seats (3-Player Table)';
+      }
+      renderLobbySeats();
+    }
+
+    function renderLobbySeats() {
+      const container = document.getElementById('lobbySeats');
+      container.innerHTML = '';
+      for (let i = 0; i < state.maxPlayers; i++) {
+        const p = state.players[i];
+        const div = document.createElement('div');
+        div.className = 'flex items-center justify-between px-3 py-1.5 rounded-lg bg-[#041a12] border border-emerald-800 text-xs';
+        div.innerHTML = `<span class="font-semibold text-emerald-100">Seat ${i + 1}: ${i === 0 ? (document.getElementById('inputName').value.trim() || p.name) : p.name}</span>
+          <span class="text-[10px] px-2 py-0.5 rounded bg-emerald-900 text-emerald-200">${p.isAI ? 'AI' : 'Human'}</span>`;
+        container.appendChild(div);
+      }
+      document.getElementById('lobbyRoomCode').textContent = roomCode;
+    }
+
+    function buildDeck() {
+      const deck = [];
+      let id = 1;
+      for (const suit of SUITS) {
+        for (const rank of RANKS) {
+          deck.push({ id: id++, suit, rank });
+        }
+      }
+      for (let i = deck.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [deck[i], deck[j]] = [deck[j], deck[i]];
+      }
+      return deck;
+    }
+
+    function cardColor(suit) {
+      return (suit === '♥' || suit === '♦') ? 'text-rose-600' : 'text-slate-900';
+    }
+
+    function deadwoodTotal(hand) {
+      return hand.reduce((sum, c) => sum + DEADWOOD_VAL[c.rank], 0);
+    }
+
+    function isValidSet(cards) {
+      if (cards.length < 3 || cards.length > 4) return false;
+      return cards.every(c => c.rank === cards[0].rank);
+    }
+
+    function isValidRun(cards) {
+      if (cards.length < 3) return false;
+      if (!cards.every(c => c.suit === cards[0].suit)) return false;
+      const vals = cards.map(c => RANK_VAL[c.rank]).sort((a, b) => a - b);
+      for (let i = 1; i < vals.length; i++) {
+        if (vals[i] !== vals[i - 1] + 1) return false;
+      }
+      return true;
+    }
+
+    function isValidMeld(cards) {
+      return isValidSet(cards) || isValidRun(cards);
+    }
+
+    function canSapaw(card, meld) {
+      return isValidMeld([...meld, card]);
+    }
+
+    function startNewRoundFromLobby() {
+      const nameInput = document.getElementById('inputName').value.trim();
+      if (!nameInput) {
+        showToast('Please enter your display name first.');
+        return;
+      }
+      state.players[0].name = nameInput;
+      state.players[0].terminated = false;
+      state.players[1].name = 'Ate Nena (AI)';
+      state.players[2].name = 'Kuya Ben (AI)';
+
+      const deck = buildDeck();
+      state.stock = deck;
+      state.discard = [];
+      state.selectedCardIds.clear();
+      state.sapawMode = false;
+      state.started = true;
+      state.dealer = 0;
+      state.turn = 0;
+      state.firstTurnOfRound = true;
+      state.phase = 'play';
+      state.lastResult = null;
+
+      for (let i = 0; i < 3; i++) {
+        state.players[i].hand = [];
+        state.players[i].melds = [];
+        state.players[i].opened = false;
+        state.players[i].terminated = false;
+      }
+
+      for (let i = 0; i < state.maxPlayers; i++) {
+        const count = i === state.dealer ? 13 : 12;
+        for (let k = 0; k < count; k++) {
+          state.players[i].hand.push(state.stock.pop());
+        }
+      }
+
+      touchActivity();
+      closeModal('lobbyModal');
+      document.getElementById('btnCloseLobby').classList.remove('hidden');
+      document.getElementById('headerTimerBadge').classList.remove('hidden');
+      document.getElementById('headerTimerBadge').classList.add('flex');
+      document.getElementById('btnTestTimeoutHeader').classList.remove('hidden');
+      document.getElementById('roomBadge').textContent = `Room: ${roomCode}`;
+      renderAll();
+      showToast(`Round started! ${state.maxPlayers}-Player mode.`);
+    }
+
+    function drawFromStock() {
+      if (!state.started || state.turn !== mySeat || state.phase !== 'draw') {
+        showToast('Not your draw phase.');
+        return;
+      }
+      if (state.stock.length === 0) {
+        finishRound('Stock pile ran out!');
+        return;
+      }
+      state.players[mySeat].hand.push(state.stock.pop());
+      state.phase = 'play';
+      touchActivity();
+      renderAll();
+    }
+
+    function drawFromDiscard() {
+      if (!state.started || state.turn !== mySeat || state.phase !== 'draw') return;
+      if (state.discard.length === 0) return;
+      const top = state.discard.pop();
+      state.players[mySeat].hand.push(top);
+      state.phase = 'play';
+      touchActivity();
+      showToast(`Drew ${top.rank}${top.suit} from discard.`);
+      renderAll();
+    }
+
+    function toggleCardSelect(id) {
+      if (state.turn !== mySeat) return;
+      if (state.selectedCardIds.has(id)) state.selectedCardIds.delete(id);
+      else state.selectedCardIds.add(id);
+      renderMyHand();
+    }
+
+    function sortMyHand() {
+      state.players[mySeat].hand.sort((a, b) => {
+        if (RANK_VAL[a.rank] !== RANK_VAL[b.rank]) return RANK_VAL[a.rank] - RANK_VAL[b.rank];
+        return SUITS.indexOf(a.suit) - SUITS.indexOf(b.suit);
+      });
+      renderMyHand();
+    }
+
+    function meldSelected() {
+      if (!state.started || state.turn !== mySeat || state.phase !== 'play') {
+        showToast('Draw first before melding.');
+        return;
+      }
+      const p = state.players[mySeat];
+      const chosen = p.hand.filter(c => state.selectedCardIds.has(c.id));
+      if (!isValidMeld(chosen)) {
+        showToast('Select a valid Set (3-4 same rank) or Run (3+ same suit).');
+        return;
+      }
+      p.hand = p.hand.filter(c => !state.selectedCardIds.has(c.id));
+      p.melds.push(chosen);
+      p.opened = true;
+      state.selectedCardIds.clear();
+      touchActivity();
+      if (p.hand.length === 0) {
+        finishRound('Tong-its!', mySeat);
+        return;
+      }
+      renderAll();
+      showToast('Meld exposed!');
+    }
+
+    function toggleSapawMode() {
+      state.sapawMode = !state.sapawMode;
+      showToast(state.sapawMode ? 'Sapaw ON: select 1 card, then tap an exposed meld.' : 'Sapaw OFF.');
+      renderAll();
+    }
+
+    function trySapawOnto(targetSeat, meldIdx) {
+      if (!state.sapawMode || state.turn !== mySeat || state.phase !== 'play') return;
+      const p = state.players[mySeat];
+      const chosen = p.hand.filter(c => state.selectedCardIds.has(c.id));
+      if (chosen.length !== 1) {
+        showToast('Select exactly 1 card to sapaw.');
+        return;
+      }
+      const card = chosen[0];
+      const targetMeld = state.players[targetSeat].melds[meldIdx];
+      if (!canSapaw(card, targetMeld)) {
+        showToast('That card does not fit that meld.');
+        return;
+      }
+      p.hand = p.hand.filter(c => c.id !== card.id);
+      targetMeld.push(card);
+      state.selectedCardIds.clear();
+      state.sapawMode = false;
+      touchActivity();
+      if (p.hand.length === 0) {
+        finishRound('Tong-its!', mySeat);
+        return;
+      }
+      renderAll();
+      showToast('Sapaw successful!');
+    }
+
+    function discardSelected() {
+      if (!state.started || state.turn !== mySeat || state.phase !== 'play') {
+        showToast('Not your discard phase.');
+        return;
+      }
+      const p = state.players[mySeat];
+      const chosen = p.hand.filter(c => state.selectedCardIds.has(c.id));
+      if (chosen.length !== 1) {
+        showToast('Select exactly 1 card to discard.');
+        return;
+      }
+      const card = chosen[0];
+      p.hand = p.hand.filter(c => c.id !== card.id);
+      state.discard.push(card);
+      state.selectedCardIds.clear();
+      state.sapawMode = false;
+      state.firstTurnOfRound = false;
+      touchActivity();
+      if (p.hand.length === 0) {
+        finishRound('Tong-its!', mySeat);
+        return;
+      }
+      advanceTurn();
+    }
+
+    function callLaban() {
+      if (!state.started || state.turn !== mySeat) return;
+      if (!state.players[mySeat].opened) {
+        showToast('You must open a meld first before calling Laban!');
+        return;
+      }
+      finishRound(`${state.players[mySeat].name} called Laban!`);
+    }
+
+    function advanceTurn() {
+      if (state.stock.length === 0) {
+        finishRound('Stock pile ran out!');
+        return;
+      }
+      state.turn = (state.turn + 1) % state.maxPlayers;
+      state.phase = 'draw';
+      renderAll();
+      if (state.players[state.turn].isAI) {
+        clearTimeout(aiTimer);
+        aiTimer = setTimeout(runAITurn, 950);
+      }
+    }
+
+    function runAITurn() {
+      if (!state.started || state.phase === 'over') return;
+      const p = state.players[state.turn];
+      if (!p.isAI) return;
+      if (state.phase === 'draw') {
+        if (state.stock.length === 0) {
+          finishRound('Stock pile ran out!');
+          return;
+        }
+        p.hand.push(state.stock.pop());
+        state.phase = 'play';
+      }
+      // Try simple set meld
+      const byRank = {};
+      for (const c of p.hand) {
+        byRank[c.rank] = byRank[c.rank] || [];
+        byRank[c.rank].push(c);
+      }
+      for (const r in byRank) {
+        if (byRank[r].length >= 3) {
+          const meld = byRank[r].slice(0, 3);
+          const ids = new Set(meld.map(x => x.id));
+          p.hand = p.hand.filter(c => !ids.has(c.id));
+          p.melds.push(meld);
+          p.opened = true;
+          break;
+        }
+      }
+      if (p.hand.length === 0) {
+        finishRound('Tong-its!', state.turn);
+        return;
+      }
+      // Discard highest deadwood card
+      p.hand.sort((a, b) => DEADWOOD_VAL[b.rank] - DEADWOOD_VAL[a.rank]);
+      const d = p.hand.shift();
+      state.discard.push(d);
+      if (p.hand.length === 0) {
+        finishRound('Tong-its!', state.turn);
+        return;
+      }
+      advanceTurn();
+    }
+
+    function finishRound(reason, forcedWinnerSeat = null) {
+      state.phase = 'over';
+      clearTimeout(aiTimer);
+      const active = state.players.slice(0, state.maxPlayers);
+      let winner = null;
+      if (forcedWinnerSeat !== null) {
+        winner = active[forcedWinnerSeat];
+      } else {
+        const eligible = active.filter(p => p.opened);
+        const pool = eligible.length ? eligible : active;
+        pool.sort((a, b) => deadwoodTotal(a.hand) - deadwoodTotal(b.hand));
+        winner = pool[0];
+      }
+
+      const record = {
+        winner: winner.name,
+        reason,
+        mode: `${state.maxPlayers}P`,
+        points: deadwoodTotal(winner.hand),
+        date: new Date().toLocaleString()
+      };
+      state.history.unshift(record);
+      saveHistory();
+
+      document.getElementById('resultTitle').textContent = `${winner.name} Wins!`;
+      document.getElementById('resultSub').textContent = reason;
+      const sc = document.getElementById('resultScores');
+      sc.innerHTML = '';
+      active.forEach(p => {
+        const pts = deadwoodTotal(p.hand);
+        const row = document.createElement('div');
+        row.className = `flex items-center justify-between px-3 py-1.5 rounded-lg ${p.id === winner.id ? 'bg-amber-500/20 border border-amber-400/50' : 'bg-[#041a12] border border-emerald-800'}`;
+        row.innerHTML = `<span>${p.name} ${p.opened ? '' : '<span class="text-rose-300">(Dulok)</span>'}</span><span class="font-bold">${pts} pts (${p.hand.length} cards)</span>`;
+        sc.appendChild(row);
+      });
+      openModal('resultModal');
+      renderAll();
+    }
+
+    function renderHistory() {
+      const list = document.getElementById('historyList');
+      if (!state.history.length) {
+        list.innerHTML = '<div class="text-emerald-300/70 italic text-center py-4">No winners recorded yet.</div>';
+        return;
+      }
+      list.innerHTML = state.history.map(h => `
+        <div class="px-3 py-2 rounded-lg bg-[#041a12] border border-emerald-800 flex items-center justify-between">
+          <div>
+            <div class="font-bold text-amber-300">${h.winner} <span class="text-[10px] text-emerald-300 font-normal">(${h.mode})</span></div>
+            <div class="text-[10px] text-emerald-200/80">${h.reason} • ${h.date}</div>
+          </div>
+          <div class="text-xs font-extrabold text-emerald-100">${h.points} pts</div>
+        </div>
+      `).join('');
+    }
+
+    function renderMiniCard(c) {
+      return `<div class="playing-card mini ${cardColor(c.suit)}">
+        <div class="font-bold leading-none">${c.rank}</div>
+        <div class="self-end leading-none">${c.suit}</div>
+      </div>`;
+    }
+
+    function renderMyHand() {
+      const area = document.getElementById('myHandArea');
+      const p = state.players[mySeat];
+      area.innerHTML = '';
+      p.hand.forEach(c => {
+        const div = document.createElement('div');
+        const sel = state.selectedCardIds.has(c.id) ? 'selected' : '';
+        div.className = `playing-card ${cardColor(c.suit)} ${sel}`;
+        div.onclick = () => toggleCardSelect(c.id);
+        div.innerHTML = `<div class="text-xs sm:text-sm font-black leading-none">${c.rank}<br><span class="text-[11px]">${c.suit}</span></div>
+          <div class="text-base sm:text-lg self-center leading-none">${c.suit}</div>
+          <div class="text-xs sm:text-sm font-black leading-none self-end rotate-180">${c.rank}</div>`;
+        area.appendChild(div);
+      });
+      document.getElementById('myPointsBadge').textContent = `${deadwoodTotal(p.hand)} pts`;
+      document.getElementById('myBurnedBadge').classList.toggle('hidden', p.opened);
+      document.getElementById('myNameLabel').textContent = p.name;
+    }
+
+    function renderAll() {
+      // Opponents
+      const oppRow = document.getElementById('opponentsRow');
+      oppRow.innerHTML = '';
+      for (let i = 1; i < state.maxPlayers; i++) {
+        const p = state.players[i];
+        const isTurn = state.started && state.turn === i && state.phase !== 'over';
+        const div = document.createElement('div');
+        div.className = `bg-[#042116]/90 border rounded-xl p-2.5 ${isTurn ? 'border-amber-400 shadow-lg shadow-amber-500/20' : 'border-emerald-800/80'}`;
+        let meldsHtml = p.melds.length
+          ? p.melds.map((m, idx) => `<div onclick="trySapawOnto(${i},${idx})" class="flex -space-x-2 p-1 rounded bg-emerald-950/80 border ${state.sapawMode ? 'border-sky-400 cursor-pointer' : 'border-emerald-800'}">${m.map(renderMiniCard).join('')}</div>`).join('')
+          : `<span class="text-[10px] text-emerald-300/60 italic">${p.opened ? 'Opened' : 'No melds yet (Dulok)'}</span>`;
+        div.innerHTML = `
+          <div class="flex items-center justify-between mb-1.5">
+            <div class="flex items-center gap-1.5">
+              <span class="text-xs font-bold ${isTurn ? 'text-amber-300' : 'text-emerald-100'}">${p.name}</span>
+              ${isTurn ? '<span class="text-[9px] px-1.5 py-0.5 rounded bg-amber-500 text-[#05281a] font-black">TURN</span>' : ''}
+            </div>
+            <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-200">${p.hand.length} cards</span>
+          </div>
+          <div class="flex flex-wrap gap-2">${meldsHtml}</div>
+        `;
+        oppRow.appendChild(div);
+      }
+
+      // Stock & Discard
+      document.getElementById('stockCount').textContent = state.stock.length;
+      document.getElementById('stockCountBadge').textContent = state.stock.length;
+      const ds = document.getElementById('discardSlot');
+      if (state.discard.length > 0) {
+        const top = state.discard[state.discard.length - 1];
+        ds.className = `playing-card ${cardColor(top.suit)}`;
+        ds.innerHTML = `<div class="text-xs font-black leading-none">${top.rank}</div>
+          <div class="text-lg self-center leading-none">${top.suit}</div>
+          <div class="text-xs font-black leading-none self-end rotate-180">${top.rank}</div>`;
+      } else {
+        ds.className = 'w-[56px] h-[82px] sm:w-[66px] sm:h-[96px] rounded-lg border-2 border-dashed border-emerald-400/50 flex items-center justify-center text-[10px] text-emerald-300/70 cursor-pointer';
+        ds.textContent = 'Empty';
+      }
+
+      // Turn Banner
+      const tb = document.getElementById('turnBanner');
+      const ph = document.getElementById('phaseHint');
+      if (!state.started) {
+        tb.textContent = 'Waiting in Lobby';
+        ph.textContent = 'Open Lobby to start';
+      } else if (state.phase === 'over') {
+        tb.textContent = 'Round Finished';
+        ph.textContent = 'Tap Play Next Round';
+      } else if (state.turn === mySeat) {
+        tb.textContent = 'Your Turn';
+        ph.textContent = state.phase === 'draw' ? 'Tap Stock or Discard to draw' : 'Meld, Sapaw, or select 1 card to Discard';
+      } else {
+        tb.textContent = `${state.players[state.turn].name}'s Turn`;
+        ph.textContent = 'Thinking...';
+      }
+
+      // My Melds
+      const mm = document.getElementById('myMeldsArea');
+      const me = state.players[mySeat];
+      if (me.melds.length) {
+        mm.innerHTML = me.melds.map((m, idx) =>
+          `<div onclick="trySapawOnto(${mySeat},${idx})" class="flex -space-x-2 p-1 rounded bg-emerald-950/80 border ${state.sapawMode ? 'border-sky-400 cursor-pointer' : 'border-emerald-700'}">${m.map(renderMiniCard).join('')}</div>`
+        ).join('');
+      } else {
+        mm.innerHTML = '<span class="text-[11px] text-emerald-300/50 italic">No exposed melds yet (Burned / Dulok if you don\'t open)</span>';
+      }
+
+      renderMyHand();
+    }
+
+    document.getElementById('lobbyRoomCode').textContent = roomCode;
+    renderLobbySeats();
+    renderAll();
+  </script>
+</body>
+</html>
